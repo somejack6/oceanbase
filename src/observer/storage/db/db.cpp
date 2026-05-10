@@ -194,3 +194,38 @@ CLogManager *Db::clog_manager()
 {
   return clog_manager_.get();
 }
+RC Db::drop_table(const char *table_name)
+{
+  RC rc = RC::SUCCESS;
+
+  // 1. 检查表是否存在
+  auto iter = opened_tables_.find(table_name);
+  if (iter == opened_tables_.end()) {
+    LOG_WARN("Table not exist. db=%s, table_name=%s", name_.c_str(), table_name);
+    return RC::SCHEMA_TABLE_NOT_EXIST;
+  }
+
+  Table *table = iter->second;
+
+  // 2. 从内存映射中移除
+  opened_tables_.erase(iter);
+
+  // 3. 获取文件路径
+  // 3. 获取文件路径
+  std::string table_meta_path = table_meta_file(path_.c_str(), table_name);
+  std::string table_data_path = table_data_file(path_.c_str(), table_name);
+  
+  // 既然没有 table_lob_file 辅助函数，我们直接手动拼接 .lob 路径
+  std::string table_lob_path  = std::string(path_.c_str()) + "/" + table_name + ".lob";
+
+  // 4. 删除 Table 对象（释放内存，关闭文件句柄）
+  delete table;
+
+  // 5. 使用传统的 C 标准库函数直接删除磁盘文件
+  // 如果文件不存在，remove 会返回非零值，我们直接忽略即可，非常安全
+  ::remove(table_meta_path.c_str());
+  ::remove(table_data_path.c_str());
+  ::remove(table_lob_path.c_str());
+
+  return rc;
+}

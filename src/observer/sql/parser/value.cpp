@@ -124,11 +124,18 @@ void Value::set_value(const Value &value)
     case CHARS: {
       set_string(value.get_string().c_str());
     } break;
+    case TEXTS: { // <--- 新增 TEXTS 分支
+      set_string(value.get_string().c_str()); // 先复用字符串的赋值逻辑
+      attr_type_ = TEXTS;                     // 然后强行修正类型为 TEXTS
+    } break;
     case BOOLEANS: {
       set_boolean(value.get_boolean());
     } break;
     case UNDEFINED: {
       ASSERT(false, "got an invalid value type");
+    } break;
+    default: {
+      ASSERT(false, "unsupported value type");
     } break;
   }
 }
@@ -178,6 +185,7 @@ int Value::compare(const Value &other) const
       case FLOATS: {
         return common::compare_float((void *)&this->num_value_.float_value_, (void *)&other.num_value_.float_value_);
       } break;
+      case TEXTS:  // <--- 新增 TEXTS，直接和 CHARS 共用相同的比较逻辑
       case CHARS: {
         return common::compare_string((void *)this->str_value_.c_str(),
             this->str_value_.length(),
@@ -197,7 +205,15 @@ int Value::compare(const Value &other) const
   } else if (this->attr_type_ == FLOATS && other.attr_type_ == INTS) {
     float other_data = other.num_value_.int_value_;
     return common::compare_float((void *)&this->num_value_.float_value_, (void *)&other_data);
+  } else if ((this->attr_type_ == CHARS && other.attr_type_ == TEXTS) || 
+             (this->attr_type_ == TEXTS && other.attr_type_ == CHARS)) {
+    // <--- 新增分支：允许 CHARS 和 TEXTS 跨类型直接进行字符串比较
+    return common::compare_string((void *)this->str_value_.c_str(),
+        this->str_value_.length(),
+        (void *)other.str_value_.c_str(),
+        other.str_value_.length());
   }
+  
   LOG_WARN("not supported");
   return -1;  // TODO return rc?
 }

@@ -270,35 +270,45 @@ const TableMeta &Table::table_meta() const
 
 RC Table::make_record(int value_num, const Value *values, Record &record)
 {
-  // 检查字段类型是否一致
+  // 检查字段数量是否匹配
   if (value_num + table_meta_.sys_field_num() != table_meta_.field_num()) {
     LOG_WARN("Input values don't match the table's schema, table name:%s", table_meta_.name());
     return RC::SCHEMA_FIELD_MISSING;
   }
 
   const int normal_field_start_index = table_meta_.sys_field_num();
+  
+  // 1. 修改类型检查逻辑：允许 CHARS 插入到 TEXTS 字段
   for (int i = 0; i < value_num; i++) {
     const FieldMeta *field = table_meta_.field(i + normal_field_start_index);
     const Value &value = values[i];
+    
     if (field->type() != value.attr_type()) {
-      LOG_ERROR("Invalid value type. table name =%s, field name=%s, type=%d, but given=%d",
-                table_meta_.name(), field->name(), field->type(), value.attr_type());
-      return RC::SCHEMA_FIELD_TYPE_MISMATCH;
+      // 特殊处理：如果目标是 TEXTS，且输入是 CHARS，则视为合法
+      if (!(field->type() == TEXTS && value.attr_type() == CHARS)) {
+        LOG_ERROR("Invalid value type. table name =%s, field name=%s, type=%d, but given=%d",
+                  table_meta_.name(), field->name(), field->type(), value.attr_type());
+        return RC::SCHEMA_FIELD_TYPE_MISMATCH;
+      }
     }
   }
 
-  // 复制所有字段的值
+  // 分配内存
   int record_size = table_meta_.record_size();
   char *record_data = (char *)malloc(record_size);
+  memset(record_data, 0, record_size); // 建议加上初始化，防止脏数据
 
+  // 2. 修改数据拷贝逻辑：让 TEXTS 也能处理变长字符串拷贝
   for (int i = 0; i < value_num; i++) {
     const FieldMeta *field = table_meta_.field(i + normal_field_start_index);
     const Value &value = values[i];
     size_t copy_len = field->len();
-    if (field->type() == CHARS) {
+
+    // 增加对 TEXTS 的判断
+    if (field->type() == CHARS || field->type() == TEXTS) {
       const size_t data_len = value.length();
       if (copy_len > data_len) {
-        copy_len = data_len + 1;
+        copy_len = data_len + 1; // 包含结束符
       }
     }
     memcpy(record_data + field->offset(), value.data(), copy_len);

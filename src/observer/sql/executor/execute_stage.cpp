@@ -16,7 +16,7 @@ See the Mulan PSL v2 for more details. */
 #include <sstream>
 
 #include "sql/executor/execute_stage.h"
-
+#include "sql/executor/drop_table_executor.h"
 #include "common/log/log.h"
 #include "session/session.h"
 #include "event/storage_event.h"

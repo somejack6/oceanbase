@@ -57,6 +57,7 @@ ArithmeticExpr *create_arithmetic_expression(ArithmeticExpr::Type type,
 %token  SEMICOLON
         CREATE
         DROP
+        TEXT
         TABLE
         TABLES
         INDEX
@@ -329,7 +330,12 @@ attr_def:
       $$ = new AttrInfoSqlNode;
       $$->type = (AttrType)$2;
       $$->name = $1;
-      $$->length = 4;
+     /* 新增判断逻辑：如果是 TEXTS 类型，默认分配 4096 字节 */
+      if ($$->type == TEXTS) {
+          $$->length = 4096;
+      } else {
+          $$->length = 4; /* 其他类型(如INT)的默认长度 */
+      }
       free($1);
     }
     ;
@@ -340,6 +346,7 @@ type:
     INT_T      { $$=INTS; }
     | STRING_T { $$=CHARS; }
     | FLOAT_T  { $$=FLOATS; }
+    | TEXT     { $$=TEXTS; }
     ;
 insert_stmt:        /*insert   语句的语法解析树*/
     INSERT INTO ID VALUES LBRACE value value_list RBRACE 
